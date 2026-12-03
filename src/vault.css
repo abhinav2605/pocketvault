@@ -8,6 +8,38 @@
 @import "@fontsource/manrope/700.css";
 @import "@fontsource/manrope/800.css";
 
+.app-update {
+  position: fixed;
+  z-index: 250;
+  right: 20px;
+  top: 20px;
+  width: min(460px, calc(100% - 40px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: #fbfcf8;
+  border: 1px solid #b9cbb0;
+  border-radius: 6px;
+  box-shadow: 0 8px 30px #24462a25;
+}
+.app-update-copy {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.app-update strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.app-update p {
+  font-size: 11px;
+  line-height: 1.7;
+  color: #64755a;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+
 .account-screen {
   min-height: 100dvh;
   padding: 32px;
