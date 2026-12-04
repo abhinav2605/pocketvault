@@ -67,7 +67,7 @@ Use the final **HTTPS hosted URL**, not `127.0.0.1`:
 - **Android:** open in Chrome and use the browser's Install app / Add to Home screen action. Where available, **Vault settings > Install Pocket Vault** opens the install prompt.
 - **iPhone:** open in Safari, use **Share > Add to Home Screen**, and enable **Open as Web App** if offered.
 
-Launch from the home-screen icon and sign in. Browser and installed-app storage/session sharing varies, so a fresh sign-in may be necessary. Use a current browser; the app relies on Web Crypto and modern AbortSignal APIs. Internet is required for account operations and vault reads/writes. The app shell may open offline, but offline card access and editing are deliberately not included in this version. Device biometrics and native cross-app autofill are not implemented; copying details remains subject to OS/browser permissions and clipboard exposure.
+Launch from the home-screen icon and sign in. Browser and installed-app storage/session sharing varies, so a fresh sign-in may be necessary. Use a current browser; the app relies on Web Crypto and modern AbortSignal APIs. Internet is required for account operations and vault reads/writes. The app shell may open offline, but offline card access and editing are deliberately not included in this version. Browser/PWABuilder packages do not provide biometric vault unlocking; a separate Capacitor Android APK supports opt-in device biometrics, as described in [NATIVE_ANDROID.md](NATIVE_ANDROID.md). Native cross-app autofill is not implemented; copying details remains subject to OS/browser permissions and clipboard exposure.
 
 ## 6. Required Live Verification
 

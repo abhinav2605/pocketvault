@@ -7,6 +7,8 @@ import {
   decryptVault,
   parseEnvelope,
   validCardNumber,
+  deriveBiometricKeyMaterial,
+  importBiometricKey,
 } from "../src/vault.ts";
 import type { Card } from "../src/vault.ts";
 
@@ -54,4 +56,34 @@ test("rejects invalid backup envelopes and invalid card numbers", () => {
   assert.equal(validCardNumber("378282246310005"), true);
   assert.equal(validCardNumber("4111111111111112"), false);
   assert.equal(validCardNumber("0000000000000000"), false);
+});
+
+test("biometric enrollment derives the existing vault key without making session keys extractable", async () => {
+  const salt = newSalt();
+  const password = "biometric-test-password-only";
+  const sessionKey = await deriveKey(password, salt);
+  assert.equal(sessionKey.extractable, false);
+  await assert.rejects(() => crypto.subtle.exportKey("raw", sessionKey));
+  const encrypted = await encryptVault(cards, sessionKey, salt);
+  const bytes = await deriveBiometricKeyMaterial(password, salt);
+  assert.equal(bytes.length, 32);
+  const encoded = btoa(String.fromCharCode(...bytes));
+  const biometricKey = await importBiometricKey(encoded);
+  bytes.fill(0);
+  assert.equal(biometricKey.extractable, false);
+  assert.deepEqual(await decryptVault(encrypted, biometricKey), cards);
+});
+
+test("wrong-password biometric material cannot open the vault and malformed keys are rejected", async () => {
+  const salt = newSalt();
+  const key = await deriveKey("correct-test-password", salt);
+  const encrypted = await encryptVault(cards, key, salt);
+  const bytes = await deriveBiometricKeyMaterial("wrong-test-password", salt);
+  const wrongKey = await importBiometricKey(
+    btoa(String.fromCharCode(...bytes)),
+  );
+  bytes.fill(0);
+  await assert.rejects(() => decryptVault(encrypted, wrongKey));
+  await assert.rejects(() => importBiometricKey(btoa("short")));
+  await assert.rejects(() => importBiometricKey("not base64"));
 });

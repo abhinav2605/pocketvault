@@ -29,6 +29,7 @@ function configurationError(): string | null {
 }
 
 export const cloudConfigurationError = configurationError();
+export const supabaseProjectUrl = url;
 export const supabase = cloudConfigurationError
   ? null
   : createClient(url, publishableKey, {

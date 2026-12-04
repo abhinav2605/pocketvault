@@ -44,7 +44,12 @@ import type { Card, Envelope } from "./vault";
 import type { AccountProps } from "./Account";
 import { CloudVaultError, readCloudVault, saveCloudVault } from "./cloud-vault";
 import type { CloudVault } from "./cloud-vault";
-import { supabase } from "./supabase";
+import { supabase, supabaseProjectUrl } from "./supabase";
+import {
+  biometricScope,
+  biometricVault,
+  noBiometrics,
+} from "./biometric-vault";
 
 const demoCards: Card[] = [
   {
@@ -242,6 +247,11 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [biometrics, setBiometrics] = useState(noBiometrics);
+  const [biometricCheck, setBiometricCheck] = useState(0);
+  const [biometricEnrollment, setBiometricEnrollment] = useState(false);
+  const [biometricPassword, setBiometricPassword] = useState("");
+  const [biometricError, setBiometricError] = useState("");
   const [editing, setEditing] = useState<Card | "new" | null>(null);
   const [deleting, setDeleting] = useState<Card | null>(null);
   const [settings, setSettings] = useState(false);
@@ -255,6 +265,11 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
   >(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const session = useRef(0);
+  const biometricAccountScope =
+    accountId && supabaseProjectUrl
+      ? biometricScope(supabaseProjectUrl, accountId)
+      : "";
+  const biometricContext = cloudVault?.envelope.salt ?? "";
   const displayedCards = mode === "demo" ? demoCards : cards;
   const filtered = displayedCards.filter(
     (card) =>
@@ -290,8 +305,25 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
     return () => {
       active = false;
       sessionGuard.current++;
+      void biometricVault.cancel().catch(() => {});
     };
   }, [accountId, cloudCheck]);
+
+  useEffect(() => {
+    if (!biometricAccountScope || !biometricContext) return;
+    let active = true;
+    biometricVault
+      .status(biometricAccountScope, biometricContext)
+      .then((status) => {
+        if (active) setBiometrics(status);
+      })
+      .catch(() => {
+        if (active) setBiometrics(noBiometrics);
+      });
+    return () => {
+      active = false;
+    };
+  }, [biometricAccountScope, biometricContext, biometricCheck]);
 
   function notify(message: string) {
     setToast(message);
@@ -305,6 +337,7 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
     setPendingBackup(null);
   }
   function openAuth(next: Auth) {
+    setBiometricError("");
     if (!account) {
       onSignIn();
       return;
@@ -316,6 +349,11 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
   }
   function lock() {
     session.current++;
+    void biometricVault.cancel().catch(() => {});
+    setBiometricEnrollment(false);
+    setBiometricPassword("");
+    setBiometricError("");
+    setBusy(false);
     setCards([]);
     setKey(null);
     setSalt("");
@@ -454,6 +492,7 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
       setError("");
       setPendingBackup(null);
       setSettings(false);
+      setBiometricCheck((value) => value + 1);
       notify(
         auth === "create"
           ? "Your encrypted cloud vault is ready."
@@ -471,6 +510,123 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function enrollBiometrics(event: FormEvent) {
+    event.preventDefault();
+    if (!account || !supabase || !cloudVault || busy || mode !== "open") return;
+    const currentSession = session.current;
+    setBusy(true);
+    setBiometricError("");
+    try {
+      const latest = await readCloudVault(supabase, account.id);
+      if (!latest || latest.envelope.salt !== cloudVault.envelope.salt)
+        throw new Error(
+          "The cloud vault changed. Refresh and unlock with your master password before enabling biometrics.",
+        );
+      if (session.current !== currentSession) return;
+      await biometricVault.enroll(
+        biometricAccountScope,
+        latest.envelope,
+        biometricPassword,
+      );
+      if (session.current !== currentSession) {
+        await biometricVault.disable(biometricAccountScope);
+        return;
+      }
+      setBiometricEnrollment(false);
+      setBiometricPassword("");
+      setBiometricCheck((value) => value + 1);
+      notify("Biometric vault unlocking enabled on this device.");
+    } catch (failure) {
+      if (session.current === currentSession)
+        setBiometricError(
+          failure instanceof Error
+            ? failure.message
+            : "Unable to enable biometrics. Use your master password.",
+        );
+    } finally {
+      if (session.current === currentSession) setBusy(false);
+    }
+  }
+
+  async function disableBiometrics() {
+    if (!biometricAccountScope || busy) return;
+    const currentSession = session.current;
+    setBusy(true);
+    try {
+      await biometricVault.disable(biometricAccountScope);
+      if (session.current !== currentSession) return;
+      setBiometrics({ ...biometrics, enrolled: false });
+      setBiometricCheck((value) => value + 1);
+      notify("This account's biometric keys were removed from this device.");
+    } catch {
+      if (session.current === currentSession)
+        notify(
+          "Unable to remove biometric enrollment. Retry before signing out.",
+        );
+    } finally {
+      if (session.current === currentSession) setBusy(false);
+    }
+  }
+
+  async function unlockWithBiometrics() {
+    if (
+      !account ||
+      !supabase ||
+      !biometricAccountScope ||
+      busy ||
+      mode !== "locked"
+    )
+      return;
+    const currentSession = session.current;
+    setBusy(true);
+    setBiometricError("");
+    try {
+      const latest = await readCloudVault(supabase, account.id);
+      if (!latest)
+        throw new Error(
+          "No cloud vault was found. Use your master password or refresh your account.",
+        );
+      if (session.current !== currentSession) return;
+      const status = await biometricVault.status(
+        biometricAccountScope,
+        latest.envelope.salt,
+      );
+      if (session.current !== currentSession) return;
+      setBiometrics(status);
+      if (!status.available || !status.enrolled)
+        throw new Error(
+          "Biometrics are unavailable for the latest vault. Use your master password, then enroll again in settings.",
+        );
+      const unlocked = await biometricVault.unlock(
+        biometricAccountScope,
+        latest.envelope,
+      );
+      if (session.current !== currentSession) return;
+      session.current++;
+      setCloudVault(latest);
+      setCloudError("");
+      setKey(unlocked.key);
+      setSalt(latest.envelope.salt);
+      setCards(unlocked.cards);
+      setSelectedId(unlocked.cards[0]?.id ?? "");
+      setRevealed(false);
+      setMode("open");
+      setBusy(false);
+      notify("Vault unlocked with device biometrics.");
+    } catch (failure) {
+      if (session.current === currentSession) {
+        setBiometricError(
+          failure instanceof Error
+            ? failure.message
+            : "Biometric unlock failed. Use your master password.",
+        );
+        setBiometricCheck((value) => value + 1);
+      }
+    } finally {
+      if (session.current === currentSession) setBusy(false);
     }
   }
 
@@ -689,10 +845,26 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
             <button
               className="button primary"
               onClick={() => openAuth("unlock")}
+              disabled={busy}
             >
               <LockKeyhole size={17} />
               Unlock vault
             </button>
+            {biometrics.supported && biometrics.enrolled && (
+              <button
+                className="button biometric-unlock"
+                disabled={busy || !biometrics.available}
+                onClick={() => void unlockWithBiometrics()}
+              >
+                <Fingerprint size={18} />
+                {busy ? "Authenticating..." : "Unlock with biometrics"}
+              </button>
+            )}
+            {biometricError && (
+              <p className="form-error biometric-message" role="alert">
+                {biometricError}
+              </p>
+            )}
             <button
               className="text-button"
               onClick={() => fileInput.current?.click()}
@@ -1492,6 +1664,51 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
               </p>
             </div>
           </div>
+          <label className="setting-row biometric-setting">
+            <span>
+              <strong>
+                <Fingerprint size={16} />
+                Biometric vault unlocking
+              </strong>
+              <small>
+                {!biometrics.supported
+                  ? "Requires the native Android APK; browsers use the master password."
+                  : !biometrics.available
+                    ? "Enroll a strong biometric in Android settings."
+                    : "Protected by Android Keystore on this device."}
+              </small>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="Biometric vault unlocking"
+              checked={biometrics.enrolled}
+              disabled={
+                busy ||
+                mode !== "open" ||
+                !biometrics.supported ||
+                (!biometrics.available && !biometrics.enrolled)
+              }
+              onChange={(event) => {
+                if (event.target.checked) {
+                  setBiometricError("");
+                  setBiometricPassword("");
+                  setSettings(false);
+                  setBiometricEnrollment(true);
+                } else void disableBiometrics();
+              }}
+            />
+          </label>
+          {biometrics.supported && !biometrics.enrolled && (
+            <button
+              className="text-button"
+              disabled={busy}
+              onClick={() => void disableBiometrics()}
+            >
+              <Trash2 size={14} />
+              Clear this account's old biometric keys
+            </button>
+          )}
           <div className="cloud-account">
             {account ? (
               <>
@@ -1595,12 +1812,54 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
               outside localhost.
             </p>
             <p>
-              Install from your browser menu where supported. Native autofill,
-              and biometrics are not included. Cloud data is refreshed on unlock
+              Native Android builds support opt-in biometric vault unlocking.
+              Browsers and PWABuilder APKs still require the master password.
+              Native autofill is not included. Cloud data is refreshed on unlock
               or manual refresh. A connection is required to read or save your
               vault; offline edits are disabled.
             </p>
           </div>
+        </Modal>
+      )}
+      {biometricEnrollment && (
+        <Modal
+          title="Enable biometric vault unlocking"
+          onClose={() => {
+            if (!busy) {
+              setBiometricEnrollment(false);
+              setBiometricPassword("");
+              setBiometricError("");
+            }
+          }}
+        >
+          <p className="muted">
+            Re-enter your master password, then authenticate with Android
+            biometrics. A protected key stays only on this device. Keep your
+            master password for recovery and other devices.
+          </p>
+          <form className="form-stack" onSubmit={enrollBiometrics}>
+            <label>
+              Master password
+              <input
+                type="password"
+                autoComplete="current-password"
+                required
+                maxLength={256}
+                value={biometricPassword}
+                disabled={busy}
+                onChange={(event) => setBiometricPassword(event.target.value)}
+              />
+            </label>
+            {biometricError && (
+              <p className="form-error" role="alert">
+                {biometricError}
+              </p>
+            )}
+            <button className="button primary full" disabled={busy}>
+              <Fingerprint size={17} />
+              {busy ? "Authenticating..." : "Enable on this device"}
+            </button>
+          </form>
         </Modal>
       )}
       {deleting && (

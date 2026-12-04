@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
+import { Capacitor } from "@capacitor/core";
 import {
   ArrowLeft,
   ArrowRight,
@@ -96,10 +97,16 @@ export function AccountBoundary({
     }
     setBusy(true);
     try {
+      const redirectTo = Capacitor.isNativePlatform()
+        ? new URL(
+            import.meta.env.VITE_PUBLIC_APP_URL?.trim() ||
+              "https://pocketvault-tan.vercel.app",
+          ).origin
+        : window.location.origin;
       if (view === "forgot") {
         const { error: authError } = await supabase.auth.resetPasswordForEmail(
           email.trim(),
-          { redirectTo: window.location.origin },
+          { redirectTo },
         );
         if (authError) throw authError;
         setMessage(
@@ -115,7 +122,7 @@ export function AccountBoundary({
         const { data, error: authError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: redirectTo },
         });
         if (authError) throw authError;
         if (data.session) {

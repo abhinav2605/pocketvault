@@ -1,10 +1,19 @@
 import { useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { useRegisterSW } from "virtual:pwa-register/react";
+import { Capacitor } from "@capacitor/core";
 import App from "./App.tsx";
 import { AccountBoundary } from "./Account.tsx";
 
-export default function Application() {
+function VaultSession() {
+  return (
+    <AccountBoundary>
+      {(props) => <App key={props.account?.id ?? "preview"} {...props} />}
+    </AccountBoundary>
+  );
+}
+
+function WebApplication() {
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
@@ -13,9 +22,7 @@ export default function Application() {
 
   return (
     <>
-      <AccountBoundary>
-        {(props) => <App key={props.account?.id ?? "preview"} {...props} />}
-      </AccountBoundary>
+      <VaultSession />
       {needRefresh && (
         <section className="app-update" aria-label="Application update">
           <div className="app-update-copy" role="status">
@@ -47,4 +54,8 @@ export default function Application() {
       )}
     </>
   );
+}
+
+export default function Application() {
+  return Capacitor.isNativePlatform() ? <VaultSession /> : <WebApplication />;
 }

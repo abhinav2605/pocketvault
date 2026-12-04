@@ -42,29 +42,68 @@ export function parseEnvelope(value: string): Envelope {
   return parsed;
 }
 
-export async function deriveKey(
-  password: string,
-  salt: string,
-): Promise<CryptoKey> {
-  const material = await crypto.subtle.importKey(
+async function importPassword(password: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(password),
     "PBKDF2",
     false,
-    ["deriveKey"],
+    ["deriveKey", "deriveBits"],
   );
+}
+
+function derivationParameters(salt: string): Pbkdf2Params {
+  return {
+    name: "PBKDF2",
+    salt: decode(salt),
+    iterations: 600_000,
+    hash: "SHA-256",
+  };
+}
+
+export async function deriveKey(
+  password: string,
+  salt: string,
+): Promise<CryptoKey> {
+  const material = await importPassword(password);
   return crypto.subtle.deriveKey(
-    {
-      name: "PBKDF2",
-      salt: decode(salt),
-      iterations: 600_000,
-      hash: "SHA-256",
-    },
+    derivationParameters(salt),
     material,
     { name: "AES-GCM", length: 256 },
     false,
     ["encrypt", "decrypt"],
   );
+}
+
+export async function deriveBiometricKeyMaterial(
+  password: string,
+  salt: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const material = await importPassword(password);
+  const bits = await crypto.subtle.deriveBits(
+    derivationParameters(salt),
+    material,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
+export async function importBiometricKey(
+  encodedKey: string,
+): Promise<CryptoKey> {
+  const bytes = decode(encodedKey);
+  try {
+    if (bytes.length !== 32) throw new Error("Invalid biometric vault key.");
+    return await crypto.subtle.importKey(
+      "raw",
+      bytes,
+      { name: "AES-GCM" },
+      false,
+      ["encrypt", "decrypt"],
+    );
+  } finally {
+    bytes.fill(0);
+  }
 }
 
 export function newSalt(): string {

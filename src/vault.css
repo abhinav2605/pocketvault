@@ -45,6 +45,34 @@
   padding: 32px;
   background: radial-gradient(ellipse at 50% 40%, #edf3e6, #fafbf7 70%);
 }
+
+.biometric-setting {
+  margin: 20px 0;
+}
+.biometric-setting > span {
+  min-width: 0;
+}
+.setting-row.biometric-setting strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.biometric-setting small {
+  line-height: 1.7;
+  max-width: 290px;
+}
+.biometric-setting input {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  accent-color: #2c6248;
+}
+.biometric-unlock {
+  margin-top: 14px;
+}
+.biometric-message {
+  margin-top: 18px;
+}
 .account-content {
   max-width: 410px;
   margin: 65px auto;
