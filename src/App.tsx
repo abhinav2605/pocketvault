@@ -44,6 +44,8 @@ import type { Card, Envelope } from "./vault";
 import type { AccountProps } from "./Account";
 import { CloudVaultError, readCloudVault, saveCloudVault } from "./cloud-vault";
 import type { CloudVault } from "./cloud-vault";
+import CardScanner from "./CardScanner";
+import type { ScannedCard } from "./card-scan";
 import { supabase, supabaseProjectUrl } from "./supabase";
 import {
   biometricScope,
@@ -253,6 +255,8 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
   const [biometricPassword, setBiometricPassword] = useState("");
   const [biometricError, setBiometricError] = useState("");
   const [editing, setEditing] = useState<Card | "new" | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const cardForm = useRef<HTMLFormElement>(null);
   const [deleting, setDeleting] = useState<Card | null>(null);
   const [settings, setSettings] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
@@ -693,6 +697,7 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
   }
   async function saveCard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (scanning) return;
     setError("");
     const form = new FormData(event.currentTarget);
     const number = String(form.get("number")).replace(/[ -]/g, "");
@@ -730,6 +735,24 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
       notify("Encrypted card saved to the cloud.");
     }
   }
+  function applyScannedCard(card: ScannedCard) {
+    const form = cardForm.current;
+    if (!form) return;
+    for (const name of ["number", "expiry", "holder"] as const) {
+      const input = form.elements.namedItem(name);
+      if (
+        input instanceof HTMLInputElement &&
+        !input.value.trim() &&
+        card[name]
+      )
+        input.value = card[name];
+    }
+    setError("");
+    notify(
+      "Detected details added to empty fields. Review the card and choose Save card.",
+    );
+  }
+
   function exportBackup() {
     try {
       if (!cloudVault) throw new Error();
@@ -1532,7 +1555,13 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
             }
           }}
         >
-          <form className="form-stack" onSubmit={saveCard}>
+          <form className="form-stack" onSubmit={saveCard} ref={cardForm}>
+            {editing === "new" && (
+              <CardScanner
+                onApply={applyScannedCard}
+                onActiveChange={setScanning}
+              />
+            )}
             <div className="form-row">
               <label>
                 Card nickname
@@ -1639,7 +1668,7 @@ function App({ account, onSignIn, onSignOut }: AccountProps) {
                 {error}
               </p>
             )}
-            <button className="button primary full" disabled={busy}>
+            <button className="button primary full" disabled={busy || scanning}>
               {busy ? "Saving to cloud..." : "Save card"}
               <LockKeyhole size={16} />
             </button>

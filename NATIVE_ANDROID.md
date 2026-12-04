@@ -63,3 +63,13 @@ Email confirmation and account password-reset links from the native app go to `h
 - Switch accounts, change the cloud vault salt by restoring a different backup, sign out/in, restart/kill the app, and test scope isolation and re-enrollment. Disable and verify no biometric keys for the account remain.
 - Lock/background/sign out while a prompt is pending; confirm a late callback cannot display cards. Check inherited auto-lock behavior, system insets, clipboard and encrypted backup download on real devices.
 - Confirm backup/restore or device transfer does not carry biometric credentials, and normal screenshots/recents do not reveal cards. Validate actual database row isolation and encrypted-only storage separately.
+
+## Camera-Assisted Card Entry
+
+The native APK now includes Capacitor Camera, Filesystem and App lifecycle plugins. Run `npm run android:sync` and rebuild the APK after updating; an existing native APK does not acquire these plugins from a web deployment. Native camera capture requests `saveToGallery: false`, no metadata, and uses the returned temporary URI only to read a Blob and delete the app's capture file. Restored native camera results after process death are deleted, not automatically added as cards. Cleanup errors require clearing app cache and retrying/manual entry; complete deletion is not guaranteed across OS/vendor camera implementations.
+
+OCR is Tesseract running in the local WebView with bundled, versioned engine/model assets. Native service workers remain disabled. The APK is larger because the OCR model and engine are bundled. Browser/PWA/PWABuilder camera scanning can use HTTPS browser camera permissions, independently of native biometric support.
+
+After capturing the card front (with security codes covered), review/correct detected fields, apply them to empty form fields, complete nickname/bank and explicitly save. No photo or raw OCR text is uploaded. The chosen existing gallery file is not erased by the app. Recognition accuracy is not guaranteed; manual entry and camera cancellation are always available.
+
+Required camera device checks: capture/permission denial/cancel, landscape orientation, reflective/embossed cards, low-memory camera process restart, temporary-file deletion, no gallery save, no image/text network upload, backing out/locking while capture or OCR is pending, and signed release APK plugin availability. Native camera compilation and these physical-device checks remain unverified on this machine because Java/Android SDK tooling is unavailable.

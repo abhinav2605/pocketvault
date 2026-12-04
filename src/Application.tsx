@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { Capacitor } from "@capacitor/core";
+import type { PluginListenerHandle } from "@capacitor/core";
 import App from "./App.tsx";
 import { AccountBoundary } from "./Account.tsx";
 
@@ -56,6 +57,60 @@ function WebApplication() {
   );
 }
 
+function NativeApplication() {
+  const [cleanupFailed, setCleanupFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let listener: PluginListenerHandle | undefined;
+    async function registerCleanup() {
+      const [{ App: Lifecycle }, { Filesystem }] = await Promise.all([
+        import("@capacitor/app"),
+        import("@capacitor/filesystem"),
+      ]);
+      if (!active) return;
+      const registered = await Lifecycle.addListener(
+        "appRestoredResult",
+        (result) => {
+          if (result.pluginId !== "Camera" || result.methodName !== "takePhoto")
+            return;
+          const uri: unknown = result.data?.uri;
+          if (typeof uri !== "string") return;
+          void Filesystem.deleteFile({ path: uri }).catch(() => {
+            if (active) setCleanupFailed(true);
+          });
+        },
+      );
+      if (!active) {
+        await registered.remove();
+        return;
+      }
+      listener = registered;
+    }
+    void registerCleanup().catch(() => {
+      if (active) setCleanupFailed(true);
+    });
+    return () => {
+      active = false;
+      void listener?.remove();
+    };
+  }, []);
+  return (
+    <>
+      <VaultSession />
+      {cleanupFailed && (
+        <p className="cloud-warning native-camera-warning" role="alert">
+          Camera recovery cleanup is unavailable. Clear the app cache and
+          restart before scanning real cards. Manual entry remains available.
+        </p>
+      )}
+    </>
+  );
+}
+
 export default function Application() {
-  return Capacitor.isNativePlatform() ? <VaultSession /> : <WebApplication />;
+  return Capacitor.isNativePlatform() ? (
+    <NativeApplication />
+  ) : (
+    <WebApplication />
+  );
 }

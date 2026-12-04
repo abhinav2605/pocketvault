@@ -8,6 +8,78 @@
 @import "@fontsource/manrope/700.css";
 @import "@fontsource/manrope/800.css";
 
+.card-scanner {
+  border-bottom: 1px solid #dfe6d7;
+  padding-bottom: 17px;
+}
+.scan-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.scan-media {
+  width: 100%;
+  aspect-ratio: 1.586;
+  background: #202c27;
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 12px 0;
+}
+.scan-media video,
+.scan-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.scan-progress {
+  font-size: 11px;
+  color: #63745b;
+  padding: 15px 0;
+}
+.scan-progress progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 10px;
+  accent-color: #2c6248;
+}
+.scan-review h3 {
+  font-size: 13px;
+  margin: 15px 0;
+  font-weight: 600;
+}
+.scan-review > label,
+.scan-review .form-row {
+  margin-bottom: 13px;
+}
+.scan-review-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.scan-warning {
+  font-size: 10px;
+  color: #91603e;
+  line-height: 1.8;
+  margin: 8px 0;
+}
+.scan-privacy {
+  font-size: 10px;
+  color: #7d8b73;
+  line-height: 1.8;
+  margin-top: 12px;
+}
+.native-camera-warning {
+  position: fixed;
+  bottom: 12px;
+  left: 16px;
+  right: 16px;
+  z-index: 250;
+}
+
 .app-update {
   position: fixed;
   z-index: 250;
